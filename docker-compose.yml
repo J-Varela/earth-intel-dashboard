@@ -1,0 +1,80 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: earth-intel-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: earth_intel
+      POSTGRES_USER: earth_intel_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U earth_intel_user -d earth_intel"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - earth-intel-network
+
+  # Backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: earth-intel-backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://earth_intel_user:${POSTGRES_PASSWORD:-changeme}@postgres:5432/earth_intel
+      BACKEND_HOST: 0.0.0.0
+      BACKEND_PORT: 8000
+      USGS_POLL_INTERVAL: 10
+      LOG_LEVEL: INFO
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import requests; requests.get('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - earth-intel-network
+
+  # Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_WS_URL: ws://localhost:8000/ws
+    container_name: earth-intel-frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    networks:
+      - earth-intel-network
+
+volumes:
+  postgres_data:
+    name: earth-intel-postgres-data
+
+networks:
+  earth-intel-network:
+    name: earth-intel-network
+    driver: bridge

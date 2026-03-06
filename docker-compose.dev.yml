@@ -1,0 +1,81 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: earth-intel-postgres-dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: earth_intel
+      POSTGRES_USER: earth_intel_user
+      POSTGRES_PASSWORD: devpassword
+    volumes:
+      - postgres_data_dev:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U earth_intel_user -d earth_intel"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - earth-intel-dev
+
+  # Backend API (Development mode with hot reload)
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
+    container_name: earth-intel-backend-dev
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://earth_intel_user:devpassword@postgres:5432/earth_intel
+      BACKEND_HOST: 0.0.0.0
+      BACKEND_PORT: 8000
+      USGS_POLL_INTERVAL: 10
+      LOG_LEVEL: DEBUG
+    volumes:
+      # Mount source code for hot reload
+      - ./backend:/app
+      # Exclude virtual environment
+      - /app/.venv
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: uvicorn src.app.main:app --host 0.0.0.0 --port 8000 --reload
+    networks:
+      - earth-intel-dev
+
+  # Frontend (Development mode with hot reload)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    container_name: earth-intel-frontend-dev
+    restart: unless-stopped
+    environment:
+      VITE_WS_URL: ws://localhost:8000/ws
+    volumes:
+      # Mount source code for hot reload
+      - ./frontend:/app
+      # Exclude node_modules
+      - /app/node_modules
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+    command: npm run dev -- --host
+    networks:
+      - earth-intel-dev
+
+volumes:
+  postgres_data_dev:
+    name: earth-intel-postgres-data-dev
+
+networks:
+  earth-intel-dev:
+    name: earth-intel-dev
+    driver: bridge
