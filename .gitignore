@@ -23,3 +23,6 @@ build/
 Thumbs.db
 .vscode/
 .idea/
+
+# Nested git backups
+*.git.backup/
