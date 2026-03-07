@@ -72,6 +72,16 @@ app.add_middleware(
 app.include_router(health_router)
 
 
+@app.get("/")
+def read_root():
+    return {
+        "name": "Earth Intel API",
+        "status": "running",
+        "docs": "/docs",
+        "health": "/health",
+    }
+
+
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
     logger.info(f"WebSocket connection attempt from {ws.client}")
