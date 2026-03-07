@@ -35,6 +35,11 @@ services:
       BACKEND_PORT: 8000
       USGS_POLL_INTERVAL: 10
       LOG_LEVEL: DEBUG
+      CORS_ORIGINS: "http://localhost:5173,http://localhost:3000"
+      MAX_WS_CONNECTIONS: 50
+      RATE_LIMIT_PER_MINUTE: 120
+      DATA_RETENTION_DAYS: 7
+      CLEANUP_INTERVAL_HOURS: 6
     volumes:
       # Mount source code for hot reload
       - ./backend:/app

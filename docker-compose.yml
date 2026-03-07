@@ -35,6 +35,13 @@ services:
       BACKEND_PORT: 8000
       USGS_POLL_INTERVAL: 10
       LOG_LEVEL: INFO
+      # CORS: Allow localhost and production domains
+      # For production, update this to include your actual domain
+      CORS_ORIGINS: "http://localhost,http://localhost:5173,http://localhost:3000,http://localhost:80"
+      MAX_WS_CONNECTIONS: 100
+      RATE_LIMIT_PER_MINUTE: 60
+      DATA_RETENTION_DAYS: 30
+      CLEANUP_INTERVAL_HOURS: 24
     ports:
       - "8000:8000"
     depends_on:
