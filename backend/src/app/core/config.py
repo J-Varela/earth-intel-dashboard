@@ -22,7 +22,11 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
     
     # CORS
-    CORS_ORIGINS: Annotated[list[str], NoDecode] = ["http://localhost:5173", "http://localhost:3000"]
+    CORS_ORIGINS: Annotated[list[str], NoDecode] = [
+        "http://localhost:5173",
+        "http://localhost:3000",
+        "https://earth-intel-dashboard.vercel.app"
+    ]
 
     # WebSocket
     MAX_WS_CONNECTIONS: int = 100  # 0 = unlimited
