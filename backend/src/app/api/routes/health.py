@@ -3,7 +3,7 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from app.db.session import engine
+from src.app.db.session import engine
 
 router = APIRouter(tags=["health"])
 logger = logging.getLogger(__name__)

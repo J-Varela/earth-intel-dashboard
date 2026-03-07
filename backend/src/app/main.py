@@ -1,14 +1,17 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, WebSocketException, status
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes.health import router as health_router
-from app.core.config import settings
-from app.core.websocket_manager import WebSocketManager
-from app.db.session import SessionLocal
-from app.workers.earthquake_stream import earthquake_stream_loop
+from src.app.api.routes.health import router as health_router
+from src.app.core.config import settings
+from src.app.core.websocket_manager import WebSocketManager
+from src.app.core.rate_limiter import RateLimiter
+from src.app.db.session import SessionLocal, engine
+from src.app.db.base import Base
+from src.app.workers.earthquake_stream import earthquake_stream_loop
+from src.app.workers.data_cleanup import cleanup_old_earthquakes
 
 # Configure logging
 logging.basicConfig(
@@ -17,13 +20,24 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-ws_manager = WebSocketManager()
+ws_manager = WebSocketManager(max_connections=settings.MAX_WS_CONNECTIONS)
+rate_limiter = RateLimiter(max_requests_per_minute=settings.RATE_LIMIT_PER_MINUTE)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting application startup event...")
 
+    # Create database tables if they don't exist
+    try:
+        logger.info("Ensuring database tables exist...")
+        Base.metadata.create_all(bind=engine)
+        logger.info("Database tables verified/created successfully")
+    except Exception as e:
+        logger.error(f"Failed to create database tables: {e}", exc_info=True)
+        raise
+
+    # Start earthquake stream task
     stream_task = asyncio.create_task(
         earthquake_stream_loop(
             db_factory=SessionLocal,
@@ -44,10 +58,33 @@ async def lifespan(app: FastAPI):
     stream_task.add_done_callback(task_done_callback)
     logger.info(f"Earthquake stream task created and monitored: {stream_task}")
 
+    # Start data cleanup task
+    cleanup_task = asyncio.create_task(
+        cleanup_old_earthquakes(
+            db_factory=SessionLocal,
+            retention_days=settings.DATA_RETENTION_DAYS,
+            cleanup_interval_hours=settings.CLEANUP_INTERVAL_HOURS
+        )
+    )
+    app.state.cleanup_task = cleanup_task
+
+    def cleanup_done_callback(task):
+        try:
+            task.result()
+        except asyncio.CancelledError:
+            logger.info("Data cleanup task cancelled")
+        except Exception as e:
+            logger.error(f"Data cleanup task died with exception: {e}", exc_info=True)
+
+    cleanup_task.add_done_callback(cleanup_done_callback)
+    logger.info(f"Data cleanup task created and monitored: {cleanup_task}")
+
     try:
         yield
     finally:
         logger.info("Starting application shutdown...")
+        
+        # Cancel earthquake stream task
         if hasattr(app.state, "stream_task"):
             logger.info("Cancelling earthquake stream task...")
             app.state.stream_task.cancel()
@@ -55,6 +92,16 @@ async def lifespan(app: FastAPI):
                 await app.state.stream_task
             except asyncio.CancelledError:
                 logger.info("Earthquake stream task cancelled successfully")
+        
+        # Cancel cleanup task
+        if hasattr(app.state, "cleanup_task"):
+            logger.info("Cancelling data cleanup task...")
+            app.state.cleanup_task.cancel()
+            try:
+                await app.state.cleanup_task
+            except asyncio.CancelledError:
+                logger.info("Data cleanup task cancelled successfully")
+        
         logger.info("Application shutdown complete")
 
 
@@ -84,9 +131,23 @@ def read_root():
 
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
-    logger.info(f"WebSocket connection attempt from {ws.client}")
-    await ws_manager.connect(ws)
-    logger.info(f"WebSocket connected: {ws.client}")
+    client_ip = ws.client.host if ws.client else None
+    logger.info(f"WebSocket connection attempt from {client_ip}")
+    
+    # Rate limiting check
+    if not rate_limiter.is_allowed(client_ip):
+        logger.warning(f"Rate limit exceeded for {client_ip}")
+        await ws.close(code=status.WS_1008_POLICY_VIOLATION, reason="Rate limit exceeded")
+        return
+    
+    # Connect to WebSocket manager (handles connection limits)
+    try:
+        await ws_manager.connect(ws)
+    except WebSocketException as e:
+        logger.warning(f"Connection rejected for {client_ip}: {e.reason}")
+        return
+    
+    logger.info(f"WebSocket connected: {client_ip}")
     
     # Send initial data - recent earthquakes from DB
     try:

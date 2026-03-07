@@ -1,3 +1,3 @@
-from app.models.earthquake import Earthquake
+from src.app.models.earthquake import Earthquake
 
 __all__ = ["Earthquake"]

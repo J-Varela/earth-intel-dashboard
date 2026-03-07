@@ -4,8 +4,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
-from app.models.earthquake import Earthquake
-from app.services.earthquake_service import fetch_usgs_hour, parse_quakes
+from src.app.models.earthquake import Earthquake
+from src.app.services.earthquake_service import fetch_usgs_hour, parse_quakes
 
 logger = logging.getLogger(__name__)
 

@@ -1,7 +1,7 @@
 from sqlalchemy import String, Float, BigInteger
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.db.base import Base
+from src.app.db.base import Base
 
 
 class Earthquake(Base):
