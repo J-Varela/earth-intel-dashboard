@@ -129,8 +129,8 @@ def read_root():
     }
 
 
-@app.websocket("/ws")
-async def websocket_endpoint(ws: WebSocket):
+async def handle_websocket(ws: WebSocket):
+    """Common WebSocket handler for both /ws and /stream endpoints"""
     client_ip = ws.client.host if ws.client else None
     logger.info(f"WebSocket connection attempt from {client_ip}")
     
@@ -197,3 +197,15 @@ async def websocket_endpoint(ws: WebSocket):
     finally:
         ws_manager.disconnect(ws)
         logger.info(f"WebSocket cleanup complete for {ws.client}")
+
+
+@app.websocket("/ws")
+async def websocket_endpoint(ws: WebSocket):
+    """WebSocket endpoint at /ws"""
+    await handle_websocket(ws)
+
+
+@app.websocket("/stream")
+async def websocket_stream_endpoint(ws: WebSocket):
+    """WebSocket endpoint at /stream (alias for /ws)"""
+    await handle_websocket(ws)
