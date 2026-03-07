@@ -14,6 +14,9 @@ Real-time earthquake monitoring dashboard with WebSocket streaming, interactive 
 - **Live Feed** - Scrollable list of recent earthquakes with detailed information
 - **Auto-deduplication** - Smart handling of duplicate events on both backend and frontend
 - **Database Persistence** - PostgreSQL storage with Alembic migrations
+- **Connection Management** - Configurable WebSocket connection limits to prevent resource exhaustion
+- **Rate Limiting** - IP-based rate limiting to prevent abuse
+- **Data Retention** - Automatic cleanup of old earthquake records with configurable retention period
 
 ## 🏗️ Architecture
 
