@@ -1,0 +1,56 @@
+# Render Blueprint for Earth Intel Dashboard
+# Deploy entire stack with: render deploy
+# Documentation: https://render.com/docs/infrastructure-as-code
+
+services:
+  # PostgreSQL Database
+  - type: pserv
+    name: earth-intel-db
+    plan: free  # or starter ($7/mo)
+    databaseName: earth_intel
+    databaseUser: earth_intel_user
+
+  # Backend API (FastAPI + WebSocket)
+  - type: web
+    name: earth-intel-backend
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    plan: free  # or starter ($7/mo) recommended for production
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: earth-intel-db
+          property: connectionString
+      - key: BACKEND_HOST
+        value: 0.0.0.0
+      - key: BACKEND_PORT
+        value: 10000
+      - key: USGS_POLL_INTERVAL
+        value: 10
+      - key: LOG_LEVEL
+        value: INFO
+      - key: CORS_ORIGINS
+        value: "*"  # Update after frontend deployment
+      - key: MAX_WS_CONNECTIONS
+        value: 100
+      - key: RATE_LIMIT_PER_MINUTE
+        value: 60
+      - key: DATA_RETENTION_DAYS
+        value: 30
+      - key: CLEANUP_INTERVAL_HOURS
+        value: 24
+
+  # Frontend (React + Vite)
+  - type: web
+    name: earth-intel-frontend
+    runtime: static
+    buildCommand: cd frontend && npm install && npm run build
+    staticPublishPath: ./frontend/dist
+    envVars:
+      - key: VITE_WS_URL
+        value: wss://earth-intel-api.onrender.com/ws
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
