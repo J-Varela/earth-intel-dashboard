@@ -155,7 +155,7 @@ async def handle_websocket(ws: WebSocket):
         db = SessionLocal()
         try:
             from sqlalchemy import desc
-            from app.models.earthquake import Earthquake
+            from src.app.models.earthquake import Earthquake
             
             logger.info("Querying recent earthquakes...")
             recent = db.query(Earthquake).order_by(desc(Earthquake.time_ms)).limit(25).all()
